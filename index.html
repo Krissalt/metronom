@@ -133,7 +133,7 @@ kbd{font:600 13px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;border:1p
     <div class="grid2" style="gap:10px">
       <div><label for="num">Slag per takt</label><select id="num"></select></div>
       <div><label for="den">Noteverdi</label><select id="den"><option value="2">2 (halv)</option><option value="4">4 (fjerdedel)</option><option value="8">8 (åttendedel)</option></select></div>
-      <div><label for="sub">Underdeling</label><select id="sub"><option value="1">Ingen</option><option value="2">Åttendedeler (2)</option><option value="3">Trioler (3)</option><option value="4">Sekstendeler (4)</option><option value="5">Kvintoler (5)</option><option value="6">Sekstoler (6)</option></select></div>
+      <div><label for="sub">Underdeling</label><select id="sub"><option value="1">Ingen</option><option value="2">Åttendedeler (2)</option><option value="s">Swing-åttendedeler</option><option value="3">Trioler (3)</option><option value="4">Sekstendeler (4)</option><option value="5">Kvintoler (5)</option><option value="6">Sekstoler (6)</option></select></div>
     </div>
   </div>
 </section>
@@ -161,7 +161,9 @@ const NAMES=[[20,39,35,'Grave'],[40,59,50,'Largo'],[60,65,63,'Larghetto'],[66,75
 let st={bpm:120,num:4,den:4,vol:80,acc:null,sound:'wood'};
 const SOUNDS=[['wood','Tre'],['soft','Myk'],['rim','Skarp'],['clap','Klapp'],['click','Klikk'],['bell','Kubjelle'],['hat','Hi-hat']];
 try{Object.assign(st,JSON.parse(localStorage.getItem('metronom')||'{}'))}catch(e){}
-st.sub=[1,2,3,4,5,6].includes(+st.sub)?+st.sub:1;
+st.sub=['1','2','s','3','4','5','6'].includes(String(st.sub))?String(st.sub):'1';
+// swing = to åttendedeler der den andre ligger på siste triolposisjon (2:1)
+const subN=()=>st.sub==='s'?2:+st.sub;
 const save=()=>{try{localStorage.setItem('metronom',JSON.stringify(st))}catch(e){}};
 
 let ctx=null,gain=null,running=false,timer=null,nextTime=0,tick=0,queue=[],startT=0;
@@ -219,12 +221,13 @@ function renderSounds(){
   $('sounds').innerHTML=SOUNDS.map(([k,n])=>`<button class="btn${k===st.sound?' sel':''}" data-k="${k}" aria-pressed="${k===st.sound}">${n}</button>`).join('');
 }
 function schedule(){
-  const step=60/st.bpm/st.sub;
+  const N=subN(),beatLen=60/st.bpm;
   while(nextTime<ctx.currentTime+.12){
-    const total=st.num*st.sub,pos=tick%total,beat=Math.floor(pos/st.sub),isBeat=pos%st.sub===0;
+    const total=st.num*N,pos=tick%total,beat=Math.floor(pos/N),isBeat=pos%N===0;
+    const step=st.sub==='s'?(isBeat?beatLen*2/3:beatLen/3):beatLen/N;
     const s=st.acc[beat]??1;
     click(nextTime,isBeat?(s===2?2:s):(s===0?0:0.5));
-    if(isBeat)queue.push({t:nextTime,beat,n:Math.floor(tick/st.sub)});
+    if(isBeat)queue.push({t:nextTime,beat,n:Math.floor(tick/N)});
     nextTime+=step;tick++;
   }
 }
@@ -288,7 +291,7 @@ $('num').onchange=e=>setSig(+e.target.value,st.den);
 $('den').onchange=e=>setSig(st.num,+e.target.value);
 $('sub').value=st.sub;
 $('sounds').onclick=e=>{const b=e.target.closest('button');if(!b)return;st.sound=b.dataset.k;renderSounds();save();if(!running){ensureCtx();const t=ctx.currentTime+.03;click(t,2);click(t+.35,1)}};
-$('sub').onchange=e=>{st.sub=+e.target.value;save();if(running){stop();start()}};
+$('sub').onchange=e=>{st.sub=e.target.value;save();if(running){stop();start()}};
 $('vol').oninput=e=>{st.vol=+e.target.value;if(gain)gain.gain.value=(st.vol/100)**2;save()};
 $('beats').onclick=e=>{const b=e.target.closest('.beat');if(!b)return;const i=+b.dataset.i;st.acc[i]=(st.acc[i]+2)%3;renderBeats();save()};
 document.addEventListener('keydown',e=>{
