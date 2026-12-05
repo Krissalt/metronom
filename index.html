@@ -62,6 +62,9 @@ input[type=number]{width:90px;height:48px;font:600 16px system-ui,-apple-system,
 .tap.hit{background:var(--ink);color:var(--bg)}
 .tapinfo{color:var(--mute);font-size:13px;margin-top:6px;min-height:1.5em}
 .stage .tapinfo{text-align:center;margin-bottom:-6px}
+.sig{display:flex;align-items:center;gap:8px;margin-top:10px;color:var(--mute)}
+.sig select{width:76px;text-align:center;text-align-last:center;font-size:18px;font-weight:800}
+.sig .slash{font-size:24px;font-weight:800;color:var(--ink)}
 .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
 select{width:100%;height:48px;font:600 16px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);padding:0 10px}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
@@ -124,18 +127,21 @@ kbd{font:600 13px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;border:1p
   <input type="range" id="bpmr" min="20" max="300" value="120" aria-label="Tempo" style="width:100%;margin-top:6px">
 </section>
 
-<section class="grid2">
-  <div>
-    <span class="lab">Taktart</span>
-    <div class="row" id="presets"></div>
+<section>
+  <span class="lab">Taktart</span>
+  <div class="row" id="presets"></div>
+  <div class="sig">
+    <span>Annen:</span>
+    <select id="num" aria-label="Taktart, teller"></select>
+    <span class="slash">/</span>
+    <select id="den" aria-label="Taktart, nevner"><option value="2">2</option><option value="4">4</option><option value="8">8</option><option value="16">16</option></select>
   </div>
-  <div>
-    <div class="grid2" style="gap:10px">
-      <div><label for="num">Slag per takt</label><select id="num"></select></div>
-      <div><label for="den">Noteverdi</label><select id="den"><option value="2">2 (halv)</option><option value="4">4 (fjerdedel)</option><option value="8">8 (åttendedel)</option></select></div>
-      <div><label for="sub">Underdeling</label><select id="sub"></select></div>
-    </div>
-  </div>
+  <p class="tapinfo" id="siginfo"></p>
+</section>
+
+<section>
+  <label for="sub">Underdeling</label>
+  <select id="sub"></select>
 </section>
 
 <section>
@@ -175,6 +181,8 @@ function renderSub(){
   $('sub').innerHTML=list.map(([v,n])=>`<option value="${v}">${n}</option>`).join('');
   $('sub').value=c?st.csub:st.sub;
   $('unit').textContent=c?'♩. per min':'slag/min';
+  const NV={2:'halvnoter',4:'fjerdedeler',8:'åttendedeler',16:'sekstendeler'};
+  $('siginfo').textContent=c?`Telles i ${st.num/3} slag (punkterte fjerdedeler), hver delt i tre åttendedeler.`:`Telles i ${st.num} slag (${NV[st.den]}).`;
 }
 const save=()=>{try{localStorage.setItem('metronom',JSON.stringify(st))}catch(e){}};
 
