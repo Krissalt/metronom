@@ -133,6 +133,7 @@ kbd{font:600 13px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;border:1p
     <div class="grid2" style="gap:10px">
       <div><label for="num">Slag per takt</label><select id="num"></select></div>
       <div><label for="den">Noteverdi</label><select id="den"><option value="2">2 (halv)</option><option value="4">4 (fjerdedel)</option><option value="8">8 (åttendedel)</option></select></div>
+      <div><label for="sub">Underdeling</label><select id="sub"><option value="1">Ingen</option><option value="2">Åttendedeler (2)</option><option value="3">Trioler (3)</option><option value="4">Sekstendeler (4)</option><option value="5">Kvintoler (5)</option><option value="6">Sekstoler (6)</option></select></div>
     </div>
   </div>
 </section>
@@ -160,7 +161,7 @@ const NAMES=[[20,39,35,'Grave'],[40,59,50,'Largo'],[60,65,63,'Larghetto'],[66,75
 let st={bpm:120,num:4,den:4,vol:80,acc:null,sound:'wood'};
 const SOUNDS=[['wood','Tre'],['soft','Myk'],['rim','Skarp'],['clap','Klapp'],['click','Klikk'],['bell','Kubjelle'],['hat','Hi-hat']];
 try{Object.assign(st,JSON.parse(localStorage.getItem('metronom')||'{}'))}catch(e){}
-st.sub=1;
+st.sub=[1,2,3,4,5,6].includes(+st.sub)?+st.sub:1;
 const save=()=>{try{localStorage.setItem('metronom',JSON.stringify(st))}catch(e){}};
 
 let ctx=null,gain=null,running=false,timer=null,nextTime=0,tick=0,queue=[],startT=0;
@@ -189,14 +190,14 @@ $('tname').onchange=e=>setBpm(NAMES[+e.target.value][2]);
 $('num').innerHTML=Array.from({length:16},(_,i)=>`<option value="${i+1}">${i+1}</option>`).join('');
 
 // --- lyd ---
-let noise=null;
+let noise=null,out=null,subGain=null;
 function ensureCtx(){
-  if(!ctx){ctx=new (window.AudioContext||window.webkitAudioContext)();gain=ctx.createGain();gain.connect(ctx.destination);
+  if(!ctx){ctx=new (window.AudioContext||window.webkitAudioContext)();gain=ctx.createGain();gain.connect(ctx.destination);subGain=ctx.createGain();subGain.gain.value=.4;subGain.connect(gain);
     noise=ctx.createBuffer(1,ctx.sampleRate*.5,ctx.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
   ctx.resume();gain.gain.value=(st.vol/100)**2;
 }
 // kort konvolutt: rask attack, eksponentiell hale
-function env(t,peak,dec,att=.001){const g=ctx.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(peak,t+att);g.gain.exponentialRampToValueAtTime(.0008,t+att+dec);g.connect(gain);return g}
+function env(t,peak,dec,att=.001){const g=ctx.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(peak,t+att);g.gain.exponentialRampToValueAtTime(.0008,t+att+dec);g.connect(out||gain);return g}
 function tone(t,f,type,peak,dec,att,f2){const o=ctx.createOscillator();o.type=type;o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+dec);o.connect(env(t,peak,dec,att));o.start(t);o.stop(t+dec+.05)}
 function burst(t,ftype,freq,q,peak,dec,att){const n=ctx.createBufferSource();n.buffer=noise;const f=ctx.createBiquadFilter();f.type=ftype;f.frequency.value=freq;f.Q.value=q;n.connect(f).connect(env(t,peak,dec,att));n.start(t,Math.random()*.3);n.stop(t+dec+.05)}
 const VOICE={
@@ -210,7 +211,9 @@ const VOICE={
 };
 function click(t,level){
   if(level===0)return;
+  out=level===0.5?subGain:null;
   (VOICE[st.sound]||VOICE.wood)(t,level>=2);
+  out=null;
 }
 function renderSounds(){
   $('sounds').innerHTML=SOUNDS.map(([k,n])=>`<button class="btn${k===st.sound?' sel':''}" data-k="${k}" aria-pressed="${k===st.sound}">${n}</button>`).join('');
@@ -283,7 +286,9 @@ $('bpmn').onchange=e=>setBpm(+e.target.value||st.bpm);
 $('presets').onclick=e=>{const b=e.target.closest('button');if(b)setSig(+b.dataset.n,+b.dataset.d)};
 $('num').onchange=e=>setSig(+e.target.value,st.den);
 $('den').onchange=e=>setSig(st.num,+e.target.value);
+$('sub').value=st.sub;
 $('sounds').onclick=e=>{const b=e.target.closest('button');if(!b)return;st.sound=b.dataset.k;renderSounds();save();if(!running){ensureCtx();const t=ctx.currentTime+.03;click(t,2);click(t+.35,1)}};
+$('sub').onchange=e=>{st.sub=+e.target.value;save();if(running){stop();start()}};
 $('vol').oninput=e=>{st.vol=+e.target.value;if(gain)gain.gain.value=(st.vol/100)**2;save()};
 $('beats').onclick=e=>{const b=e.target.closest('.beat');if(!b)return;const i=+b.dataset.i;st.acc[i]=(st.acc[i]+2)%3;renderBeats();save()};
 document.addEventListener('keydown',e=>{
