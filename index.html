@@ -101,7 +101,7 @@ kbd{font:600 13px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;border:1p
     <rect x="140" y="218" width="120" height="8" rx="3" fill="var(--ink)"/>
   </svg></div>
 
-  <div class="bpm"><b id="bpmv">120</b><span>slag/min</span></div>
+  <div class="bpm"><b id="bpmv">120</b><span id="unit">slag/min</span></div>
   <div class="tname"><select id="tname" aria-label="Tempobetegnelse"></select></div>
   <div class="beats" id="beats" role="group" aria-label="Slag i takten"></div>
   <p class="hint">Trykk på et slag for å bytte: aksent → vanlig → stille</p>
@@ -133,7 +133,7 @@ kbd{font:600 13px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;border:1p
     <div class="grid2" style="gap:10px">
       <div><label for="num">Slag per takt</label><select id="num"></select></div>
       <div><label for="den">Noteverdi</label><select id="den"><option value="2">2 (halv)</option><option value="4">4 (fjerdedel)</option><option value="8">8 (åttendedel)</option></select></div>
-      <div><label for="sub">Underdeling</label><select id="sub"><option value="1">Ingen</option><option value="2">Åttendedeler (2)</option><option value="s">Swing-åttendedeler</option><option value="3">Trioler (3)</option><option value="4">Sekstendeler (4)</option><option value="5">Kvintoler (5)</option><option value="6">Sekstoler (6)</option></select></div>
+      <div><label for="sub">Underdeling</label><select id="sub"></select></div>
     </div>
   </div>
 </section>
@@ -163,12 +163,24 @@ const SOUNDS=[['wood','Tre'],['soft','Myk'],['rim','Skarp'],['clap','Klapp'],['c
 try{Object.assign(st,JSON.parse(localStorage.getItem('metronom')||'{}'))}catch(e){}
 st.sub=['1','2','s','3','4','5','6'].includes(String(st.sub))?String(st.sub):'1';
 // swing = to åttendedeler der den andre ligger på siste triolposisjon (2:1)
-const subN=()=>st.sub==='s'?2:+st.sub;
+// 6/8, 9/8, 12/8 …: telles i punkterte fjerdedeler med tre åttendedeler i hvert slag
+const compound=()=>st.den===8&&st.num%3===0&&st.num>=6;
+if(!['1','3','6'].includes(String(st.csub)))st.csub='3';
+const SUBS=[['1','Ingen'],['2','Åttendedeler (2)'],['s','Swing-åttendedeler'],['3','Trioler (3)'],['4','Sekstendeler (4)'],['5','Kvintoler (5)'],['6','Sekstoler (6)']];
+const CSUBS=[['3','Åttendedeler (3)'],['1','Ingen – bare hovedslag'],['6','Sekstendeler (6)']];
+const subN=()=>compound()?+st.csub:st.sub==='s'?2:+st.sub;
+const nBeats=()=>compound()?st.num/3:st.num;
+function renderSub(){
+  const c=compound(),list=c?CSUBS:SUBS;
+  $('sub').innerHTML=list.map(([v,n])=>`<option value="${v}">${n}</option>`).join('');
+  $('sub').value=c?st.csub:st.sub;
+  $('unit').textContent=c?'♩. per min':'slag/min';
+}
 const save=()=>{try{localStorage.setItem('metronom',JSON.stringify(st))}catch(e){}};
 
 let ctx=null,gain=null,running=false,timer=null,nextTime=0,tick=0,queue=[],startT=0;
 const clamp=v=>Math.max(20,Math.min(300,Math.round(v)));
-const fixAcc=()=>{if(!Array.isArray(st.acc)||st.acc.length!==st.num){const a=Array(st.num).fill(1);a[0]=2;if(st.num%3===0&&st.den===8)for(let i=3;i<st.num;i+=3)a[i]=2;st.acc=a}};
+const fixAcc=()=>{const B=nBeats();if(!Array.isArray(st.acc)||st.acc.length!==B){const a=Array(B).fill(1);a[0]=2;st.acc=a}};
 
 function renderBeats(){
   fixAcc();
@@ -185,7 +197,7 @@ function setBpm(v){
   $('weight').setAttribute('y',30+(st.bpm-20)/280*130);
   save();
 }
-function setSig(n,d){st.num=n;st.den=d;st.acc=null;$('num').value=n;$('den').value=d;renderBeats();renderPresets();tick=0;save()}
+function setSig(n,d){st.num=n;st.den=d;st.acc=null;$('num').value=n;$('den').value=d;renderBeats();renderPresets();renderSub();save();if(running){stop();start()}}
 
 $('tname').innerHTML=NAMES.map(([a,b,,n],i)=>`<option value="${i}">${n} (${a}–${b})</option>`).join('');
 $('tname').onchange=e=>setBpm(NAMES[+e.target.value][2]);
@@ -223,7 +235,7 @@ function renderSounds(){
 function schedule(){
   const N=subN(),beatLen=60/st.bpm;
   while(nextTime<ctx.currentTime+.12){
-    const total=st.num*N,pos=tick%total,beat=Math.floor(pos/N),isBeat=pos%N===0;
+    const total=st.acc.length*N,pos=tick%total,beat=Math.floor(pos/N),isBeat=pos%N===0;
     const step=st.sub==='s'?(isBeat?beatLen*2/3:beatLen/3):beatLen/N;
     const s=st.acc[beat]??1;
     click(nextTime,isBeat?(s===2?2:s):(s===0?0:0.5));
@@ -289,9 +301,8 @@ $('bpmn').onchange=e=>setBpm(+e.target.value||st.bpm);
 $('presets').onclick=e=>{const b=e.target.closest('button');if(b)setSig(+b.dataset.n,+b.dataset.d)};
 $('num').onchange=e=>setSig(+e.target.value,st.den);
 $('den').onchange=e=>setSig(st.num,+e.target.value);
-$('sub').value=st.sub;
 $('sounds').onclick=e=>{const b=e.target.closest('button');if(!b)return;st.sound=b.dataset.k;renderSounds();save();if(!running){ensureCtx();const t=ctx.currentTime+.03;click(t,2);click(t+.35,1)}};
-$('sub').onchange=e=>{st.sub=e.target.value;save();if(running){stop();start()}};
+$('sub').onchange=e=>{if(compound())st.csub=e.target.value;else st.sub=e.target.value;save();if(running){stop();start()}};
 $('vol').oninput=e=>{st.vol=+e.target.value;if(gain)gain.gain.value=(st.vol/100)**2;save()};
 $('beats').onclick=e=>{const b=e.target.closest('.beat');if(!b)return;const i=+b.dataset.i;st.acc[i]=(st.acc[i]+2)%3;renderBeats();save()};
 document.addEventListener('keydown',e=>{
@@ -306,7 +317,7 @@ document.addEventListener('keydown',e=>{
 $('vol').value=st.vol;$('num').value=st.num;$('den').value=st.den;
 if(!VOICE[st.sound])st.sound='wood';
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
-renderBeats();renderPresets();renderSounds();setBpm(st.bpm);
+renderBeats();renderPresets();renderSub();renderSounds();setBpm(st.bpm);
 }
 </script>
 </body>
